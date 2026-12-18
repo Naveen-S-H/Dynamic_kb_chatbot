@@ -1,0 +1,28 @@
+# Environment & secrets
+.env
+.env.*
+!.env.example
+
+# Python virtual environments & caches
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# Runtime artifacts & local storage
+logs/
+local_storage/
+
+# Node / Next.js (upcoming frontend & widget)
+node_modules/
+.next/
+dist/
+build/
+
+# OS / Editor
+.DS_Store
+Thumbs.db

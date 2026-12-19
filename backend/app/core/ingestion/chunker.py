@@ -29,16 +29,17 @@ def _split_long_block(text: str, max_len: int, overlap: int) -> list[str]:
     while start < total:
         end = min(start + max_len, total)
         if end < total:
-            split_at = cleaned.rfind("\n\n", start, end)
-            if split_at <= start:
-                split_at = cleaned.rfind("\n", start, end)
-            if split_at <= start:
-                split_at = cleaned.rfind(". ", start, end)
-                if split_at > start:
+            min_split = min(end - 1, start + overlap + 1)
+            split_at = cleaned.rfind("\n\n", min_split, end)
+            if split_at < min_split:
+                split_at = cleaned.rfind("\n", min_split, end)
+            if split_at < min_split:
+                split_at = cleaned.rfind(". ", min_split, end)
+                if split_at >= min_split:
                     split_at += 1
-            if split_at <= start:
-                split_at = cleaned.rfind(" ", start, end)
-            if split_at > start:
+            if split_at < min_split:
+                split_at = cleaned.rfind(" ", min_split, end)
+            if split_at >= min_split:
                 end = split_at
 
         piece = cleaned[start:end].strip()

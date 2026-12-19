@@ -273,6 +273,15 @@ def test_chunker_preserves_heading_path_ignores_code_comments_and_respects_overl
     assert [c.chunk_index for c in chunks] == list(range(len(chunks)))
 
 
+def test_chunker_does_not_slide_by_one_char_when_early_newline_is_inside_overlap() -> None:
+    # Regression test: an early paragraph break within the first `overlap` chars
+    # must not trap _split_long_block into advancing by 1 char per chunk.
+    body = "Intro line.\n\n" + ("word " * 120)
+    chunks = chunk_markdown(body, max_chars=250, overlap_chars=50)
+    assert len(chunks) <= 6
+    assert all(len(c.text) <= 250 for c in chunks)
+
+
 @pytest.mark.asyncio
 async def test_sitemap_discovery_parses_sitemapindex_and_urlset() -> None:
     def _handler(request: Any) -> HttpxResponse:
@@ -479,3 +488,90 @@ async def test_admin_sources_rbac_chunk_edit_toggle_and_cascade_delete(tmp_path)
         assert len(qdrant.points) == 0
         assert await db["documents"].count_documents({"source_id": source_id}) == 0
         assert await db["sources"].count_documents({"_id": ObjectId(source_id)}) == 0
+
+
+def _make_minimal_pdf(text: str = "Hello Dynamic Knowledge Base PDF") -> bytes:
+    stream = f"BT /F1 12 Tf 72 720 Td ({text}) Tj ET".encode("latin-1")
+    body = bytearray(b"%PDF-1.4\n")
+    offsets: list[int] = [0]
+    objects = [
+        b"1 0 obj << /Type /Catalog /Pages 2 0 R >> endobj\n",
+        b"2 0 obj << /Type /Pages /Kids [3 0 R] /Count 1 >> endobj\n",
+        b"3 0 obj << /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >> endobj\n",
+        f"4 0 obj << /Length {len(stream)} >> stream\n".encode("latin-1") + stream + b"\nendstream endobj\n",
+        b"5 0 obj << /Type /Font /Subtype /Type1 /BaseFont /Helvetica >> endobj\n",
+    ]
+    for obj in objects:
+        offsets.append(len(body))
+        body.extend(obj)
+    xref_pos = len(body)
+    body.extend(f"xref\n0 {len(objects) + 1}\n0000000000 65535 f \n".encode("latin-1"))
+    for off in offsets[1:]:
+        body.extend(f"{off:010d} 00000 n \n".encode("latin-1"))
+    body.extend(
+        f"trailer << /Size {len(objects) + 1} /Root 1 0 R >>\nstartxref\n{xref_pos}\n%%EOF\n".encode(
+            "latin-1"
+        )
+    )
+    return bytes(body)
+
+
+@pytest.mark.asyncio
+async def test_admin_pdf_multipart_upload_and_validation(tmp_path) -> None:
+    db = FakeMongoDB()
+    qdrant = FakeQdrantClient()
+    embedder = SpyEmbedder(embedding_dim=3072)
+    settings = _make_ingestion_settings(tmp_path)
+
+    await db["users"].insert_one(
+        {
+            "_id": ObjectId(),
+            "email": "admin@example.com",
+            "name": "Admin",
+            "password_hash": hash_password("admin-pass-123"),
+            "role": "admin",
+            "is_active": True,
+            "created_at": datetime.now(timezone.utc),
+        }
+    )
+
+    app = create_app(settings=settings)
+    app.dependency_overrides[get_db] = lambda: db
+    app.dependency_overrides[get_qdrant] = lambda: qdrant
+    app.dependency_overrides[get_embedder] = lambda: embedder
+
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+        await client.post(
+            "/auth/login",
+            json={"email": "admin@example.com", "password": "admin-pass-123"},
+        )
+
+        # Invalid non-PDF upload rejected with 400
+        bad_resp = await client.post(
+            "/admin/sources",
+            data={"type": "pdf", "name": "Bad File"},
+            files={"file": ("not_a_pdf.txt", b"plain text", "text/plain")},
+        )
+        assert bad_resp.status_code == 400
+
+        # Valid multipart PDF upload succeeds and indexes chunks
+        pdf_bytes = _make_minimal_pdf("Refund policy allows returns within 30 days.")
+        ok_resp = await client.post(
+            "/admin/sources",
+            data={"type": "pdf", "name": "Policy PDF"},
+            files={"file": ("policy.pdf", pdf_bytes, "application/pdf")},
+        )
+        assert ok_resp.status_code == 201
+        source_id = ok_resp.json()["id"]
+        assert embedder.embed_calls == 1
+        assert len(qdrant.points) == 1
+
+        docs = (await client.get(f"/admin/sources/{source_id}/documents")).json()
+        assert len(docs) == 1
+        assert docs[0]["status"] == "active"
+
+        # Delete cleans up Qdrant points and uploaded file
+        del_resp = await client.delete(f"/admin/sources/{source_id}")
+        assert del_resp.status_code == 200
+        assert len(qdrant.points) == 0
+        assert list((tmp_path / "uploads").glob("*")) == []

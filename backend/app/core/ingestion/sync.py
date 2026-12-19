@@ -126,6 +126,10 @@ async def _collect_source_items(
             pdf_bytes,
             fallback_title=source.get("name", file_path.name),
         )
+        if not extracted.markdown.strip():
+            raise ValueError(
+                "No extractable text found in PDF (scanned/image-only PDFs require OCR)."
+            )
         return [(f"pdf://{source_id}/{file_path.name}", extracted.title, extracted.markdown, False)]
 
     if source_type == "url":

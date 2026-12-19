@@ -23,7 +23,7 @@ from pymongo.errors import DuplicateKeyError
 from qdrant_client import AsyncQdrantClient
 from qdrant_client.models import FieldCondition, Filter, MatchValue, PointIdsList, PointStruct
 
-from app.config import Settings
+from app.config import PROJECT_ROOT, Settings
 from app.core.ingestion.extractor import compute_content_hash
 from app.core.ingestion.ssrf import SSRFError, validate_url_async
 from app.core.ingestion.sync import delete_qdrant_by_field, run_source_sync_in_background
@@ -161,13 +161,16 @@ async def create_source(
                 status_code=status.HTTP_400_BAD_REQUEST,
                 detail=f"PDF file must be non-empty and <= {settings.max_file_size_mb} MB.",
             )
-        if not pdf_bytes.startswith(b"%PDF-"):
+        if b"%PDF-" not in pdf_bytes[:1024]:
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
                 detail="Uploaded file is not a valid PDF.",
             )
 
-        upload_dir = Path(settings.local_storage_dir) / "uploads"
+        storage_root = Path(settings.local_storage_dir)
+        if not storage_root.is_absolute():
+            storage_root = PROJECT_ROOT / storage_root
+        upload_dir = storage_root / "uploads"
         upload_dir.mkdir(parents=True, exist_ok=True)
         safe_filename = Path(getattr(uploaded, "filename", None) or f"{source_id}.pdf").name
         file_path = upload_dir / f"{source_id}_{safe_filename}"

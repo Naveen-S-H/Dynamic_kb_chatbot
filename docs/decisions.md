@@ -314,3 +314,69 @@ Every major architectural decision is recorded here using the format:
   2. Allow arbitrary `httpx` requests and inject raw JSON bodies into the LLM prompt
 - **Decision:** Mandatory SSRF guard + redirect hook on every webhook call, plus dot-notation response filtering.
 - **Reason:** Webhooks are user-triggered outbound HTTP calls from our server—without SSRF checks, a misconfigured or compromised admin webhook could probe internal metadata/DB endpoints. Dot-notation projection strips noisy fields so only relevant attributes consume prompt tokens.
+
+---
+
+## ADR-029: Buffered NDJSON Stream Parser & `AbortController` Cancellation
+
+- **Question:** How should the Next.js frontend consume `POST /chat/send` NDJSON streams reliably and support stopping mid-generation?
+- **Options:**
+  1. **Fetch `ReadableStream` + `TextDecoder({ stream: true })` with a cross-chunk line buffer and `AbortController` signal**
+  2. Call `JSON.parse()` directly on each raw TCP chunk or wait for the full response text
+- **Decision:** Maintain a persistent string `buffer` across `reader.read()` iterations, splitting on `\n` and retaining incomplete trailing bytes until the next chunk arrives (plus flushing any final line when `done` is true), paired with an `AbortController` per active stream.
+- **Reason:** HTTP/TCP chunks split arbitrarily across byte boundaries (including multi-byte UTF-8 characters and mid-JSON lines). `TextDecoder({ stream: true })` preserves split UTF-8 sequences and line buffering prevents spurious `SyntaxError` failures. `AbortController` cancels the underlying HTTP connection immediately when the user clicks **Stop Generating** or starts a new message.
+
+---
+
+## ADR-030: `credentials: "include"` & Consistent `localhost` Origin Alignment
+
+- **Question:** How should the Next.js app (`http://localhost:3000`) exchange `HttpOnly` JWT cookies with the FastAPI backend (`http://localhost:8001`)?
+- **Options:**
+  1. **Attach `credentials: "include"` on all `fetch` calls and keep both apps strictly on `localhost` (`localhost:3000` -> `localhost:8001`)** matching `FIRST_PARTY_ORIGINS`
+  2. Mix `127.0.0.1` and `localhost` or fall back to storing JWTs in `localStorage`
+- **Decision:** Use `credentials: "include"` with matching `localhost` hostnames on both frontend and backend.
+- **Reason:** Browsers treat `localhost` and `127.0.0.1` as distinct hosts/origins for CORS and cookie storage, and cross-port `fetch` omits cookies unless `credentials: "include"` is explicitly set.
+
+---
+
+## ADR-031: Shared `AdminLayout` Route Guard (UX Convenience vs Backend Enforcement)
+
+- **Question:** How should `/admin/*` pages guard admin-only UI views in Next.js?
+- **Options:**
+  1. **Shared `AdminLayout` (`src/app/admin/layout.tsx`) verifying `GET /auth/me` (`role === "admin"`)** with loading spinner and redirect on unauthorized access
+  2. Duplicate auth checks in every admin subpage or rely on client-side checks alone
+- **Decision:** Centralize the UX guard in `AdminLayout` while keeping `require_admin` enforcement on every `/admin/*` FastAPI route.
+- **Reason:** Client-side React guards only improve UX (preventing flash of admin UI or redirecting unauthenticated users); real authorization must always live on the FastAPI backend (`require_admin`), because anyone can inspect or modify browser JS.
+
+---
+
+## ADR-032: Quantitative RAG Evaluation Harness (`questions.jsonl` + `run_eval.py`)
+
+- **Question:** How should we tune parameters like `SIMILARITY_THRESHOLD`, `RAG_TOP_K`, and `CHUNK_MAX_CHARS` safely without breaking existing queries?
+- **Options:**
+  1. **Versioned JSONL evaluation set (`direct`, `followup`, `unanswerable`) measuring Recall@K, Citation Accuracy, Keyword Grounding, Abstention Accuracy, P50/P95 latency, and USD/INR cost**
+  2. Manually spot-check a couple of questions in Swagger/UI after changing thresholds
+- **Decision:** Maintain `backend/eval/questions.jsonl` and `backend/eval/run_eval.py`, logging baseline and tuned runs in `docs/eval_results.md`.
+- **Reason:** Manual spot-checks suffer from tunnel vision—raising `SIMILARITY_THRESHOLD` to fix one false positive often silently breaks recall on valid follow-ups. Measuring both answerable recall and unanswerable abstention together exposes precision/recall trade-offs objectively.
+
+---
+
+## ADR-033: Two Evaluation Modes (`retrieval` vs `full`)
+
+- **Question:** Should every evaluation run invoke the full generative LLM pipeline?
+- **Options:**
+  1. **Support `--mode retrieval` (embeddings + Qdrant only) AND `--mode full` (end-to-end `stream_chat_reply`)**
+  2. Only support full end-to-end LLM evaluation
+- **Decision:** Provide both `retrieval` and `full` modes.
+- **Reason:** `retrieval` mode runs in seconds for pennies, isolating chunking, query rewriting, and `SIMILARITY_THRESHOLD` bugs before spending generation tokens in `full` mode.
+
+---
+
+## ADR-034: Offline-Safe GitHub Actions CI vs Live API CI
+
+- **Question:** What should run automatically on every `push` and `pull_request` in GitHub Actions?
+- **Options:**
+  1. **Run offline `pytest` (using `FakeLLMProvider` + in-memory DB fakes) and `frontend` ESLint + `next build` in CI**; keep live Gemini/Qdrant evaluation as a manual local CLI (`python -m eval.run_eval`)
+  2. Put live `GOOGLE_API_KEY` calls into CI tests
+- **Decision:** CI stays 100% offline with zero paid API keys.
+- **Reason:** Keeps CI fast, deterministic, fork-safe (no secret leakage on PRs), and free of upstream rate-limit flakiness.

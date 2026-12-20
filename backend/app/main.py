@@ -19,6 +19,7 @@ from motor.motor_asyncio import AsyncIOMotorClient  # noqa: E402
 from qdrant_client import AsyncQdrantClient  # noqa: E402
 from starlette.types import ASGIApp, Message, Receive, Scope, Send  # noqa: E402
 
+from app.api.admin_analytics import router as admin_analytics_router  # noqa: E402
 from app.api.admin_health import router as admin_health_router  # noqa: E402
 from app.api.admin_sources import router as admin_sources_router  # noqa: E402
 from app.api.admin_tools import router as admin_tools_router  # noqa: E402
@@ -166,6 +167,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     application.include_router(health_router)
     application.include_router(auth_router)
     application.include_router(admin_health_router)
+    application.include_router(admin_analytics_router)
     application.include_router(admin_sources_router)
     application.include_router(admin_tools_router)
     application.include_router(chat_router)

@@ -84,22 +84,6 @@ npm --prefix frontend run build
 ..\.venv\Scripts\python.exe -m eval.run_eval --mode full --threshold 0.60
 ```
 
-## Project Structure
-
-```text
-.
-├── .github/workflows/ci.yml   # GitHub Actions CI
-├── backend/
-│   ├── app/                   # FastAPI routes, RAG pipeline, ingestion, LLM & DB layers
-│   ├── eval/                  # Evaluation dataset & runner
-│   ├── scripts/               # Admin seed & LLM check CLIs
-│   └── tests/                 # Offline pytest suite
-├── frontend/                  # Next.js App Router UI (/chat, /login, /register, /admin/*)
-├── docs/                      # architecture.md, decisions.md, eval_results.md
-├── docker-compose.yml         # MongoDB + Qdrant
-└── LICENSE
-```
-
 ## License
 
 MIT License — see [LICENSE](LICENSE).

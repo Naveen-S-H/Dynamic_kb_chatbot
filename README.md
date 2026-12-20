@@ -1,6 +1,12 @@
 # Dynamic Knowledge Base AI Chatbot
 
-A full-stack AI chatbot platform that answers user questions in real time from custom, continuously updated knowledge sources—websites, sitemaps, PDFs, and plain text—with clickable source citations, honest refusal when information is missing, and an admin console to manage indexed content, webhooks, and answer quality.
+A FastAPI and Next.js web application for ingesting custom documents, asking questions in real time, and managing an AI knowledge base.
+
+- **Manage User Accounts:** Handle registration, login, and logout with Argon2id password hashing, `HttpOnly` JWT cookies, and role-based access control.
+- **Ingest Knowledge Sources:** Crawl websites, parse sitemaps, upload PDFs, or paste plain text with SSRF protection, heading-aware chunking, and diff-based re-sync.
+- **Chat with Real-Time Citations:** Stream grounded answers over NDJSON with follow-up query rewriting, clickable source citations, and polite refusal when evidence is missing.
+- **Run Tools & Capture Leads:** Support structured lead collection and admin-configured REST webhooks during conversations, with usage and USD/INR cost tracking.
+- **Operate Admin Console:** Manage sources, inspect or edit Qdrant vector chunks, tune retrieval thresholds, and monitor analytics and RAG evaluation results.
 
 ![Python](https://img.shields.io/badge/Python-3.12-3776AB?logo=python&logoColor=white)
 ![FastAPI](https://img.shields.io/badge/FastAPI-0.115+-009688?logo=fastapi&logoColor=white)
@@ -8,13 +14,6 @@ A full-stack AI chatbot platform that answers user questions in real time from c
 ![MongoDB](https://img.shields.io/badge/MongoDB-7-47A248?logo=mongodb&logoColor=white)
 ![Qdrant](https://img.shields.io/badge/Qdrant-Vector_DB-DC244C)
 ![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)
-
-## Features
-
-- **Dynamic Knowledge Base:** Ingest URLs, sitemaps, PDFs, or plain text with SSRF protection, heading-aware chunking, and diff-based re-sync.
-- **Grounded RAG Streaming:** History-aware query rewriting, similarity-threshold abstention, source citations, and custom webhook/lead tools over NDJSON.
-- **Provider-Agnostic LLM Layer:** Supports Gemini (`gemini-2.5-flash` / `gemini-embedding-001`), Groq, and an offline `FakeLLMProvider` for tests with USD/INR cost tracking.
-- **Auth & Admin Console:** `HttpOnly` JWT cookies, Argon2id passwords, role-based access control, chunk editor, and RAG evaluation harness.
 
 ## Tech Stack
 
